@@ -687,6 +687,10 @@ let OP_PAGE = 0;
 let OP_SORT = 'desc';
 const OPEN = new Set();                         // id lamaran yang riwayatnya sedang dibuka (maksimal satu)
 
+// Penyimpanan
+let PENDING = 0;                                // jumlah permintaan simpan/hapus yang masih menunggu server
+let LAST_LOAD = Date.now();                     // kapan data terakhir dimuat dari server
+
 
 /* === 3. ALAT BANTU ========================================================== */
 
@@ -786,6 +790,7 @@ function load() {
       APPS = r.apps;                   // daftar lamaran (setiap lamaran juga membawa riwayat status: hist)
       OPT = r.options;                 // isi dropdown Type / Portal / Progress
       STALL = r.stallDays || 14;       // batas hari tanpa kabar
+      LAST_LOAD = Date.now();
       fillSelects();
       fillYears();
       render();
@@ -800,7 +805,50 @@ function load() {
     .getApps();
 }
 
-// Tombol Save di form: kirim data ke Code.gs
+/* --- Cara kerja simpan / ganti status / hapus: "optimis" ---
+   Server Google butuh beberapa detik untuk menyimpan. Supaya terasa cepat, layar DIPERBARUI LEBIH DULU
+   (lamaran langsung muncul/berubah/hilang dan muncul tulisan "Saving..."), sedangkan permintaan ke server
+   berjalan di belakang. Bila server ternyata gagal, perubahan di layar dibatalkan dan pesan error ditampilkan.
+   Tidak ada pemuatan ulang seluruh data setelah menyimpan. */
+
+// Data yang dikirim ke server (tanpa riwayat, karena riwayat dibuat oleh server)
+const fields = a => ({id: a.id, company: a.company, position: a.position, type: a.type, reff: a.reff, date: a.date, progress: a.progress, notes: a.notes});
+
+// Tanggal perubahan status = hari ini, tetapi tidak boleh sebelum tanggal lamaran (aturan yang sama dengan Code.gs)
+const changeDate = rec => today() < rec.date ? rec.date : today();
+
+// Perkiraan riwayat di layar, memakai aturan yang sama dengan saveApp di Code.gs
+function nextHist(prev, rec) {
+  if (!prev) {
+    const h = [{s: 'Submitted', d: rec.date, src: 'manual'}];
+    if (rec.progress !== 'Submitted') h.push({s: rec.progress, d: changeDate(rec), src: 'manual'});
+    return h;
+  }
+  const h = (prev.hist || []).map(e => Object.assign({}, e));
+  if (prev.progress !== rec.progress) h.push({s: rec.progress, d: changeDate(rec), src: 'manual'});
+  if (prev.date !== rec.date) { const first = h.find(e => e.s === 'Submitted'); if (first) first.d = rec.date; }
+  return h;
+}
+
+// Lamaran yang baru dibuat di layar dan belum dijawab server memakai id sementara ("tmp...")
+const isTmp = id => String(id).indexOf('tmp') === 0;
+function stillSaving() { toast('Still saving, please try again in a moment'); }
+
+// Penghitung permintaan yang sedang berjalan: "Saving..." tetap tampil sampai semuanya selesai
+function startWork(label) { PENDING++; toast(label, 0); }
+function endWork(msg) { PENDING = Math.max(0, PENDING - 1); if (!PENDING) toast(msg); }
+function failWork(e) { PENDING = Math.max(0, PENDING - 1); toast(e.message); }
+
+// Membuka kembali form berisi data yang tadi diketik (dipakai bila penyimpanan gagal supaya ketikan tidak hilang)
+function reopenWith(o) {
+  openForm(o.id || undefined);
+  $('fCompany').value = o.company; $('fPosition').value = o.position;
+  ensureOpt('fTypeSel', o.type); ensureOpt('fReff', o.reff); ensureOpt('fProgress', o.progress);
+  $('fTypeSel').value = o.type; $('fReff').value = o.reff; $('fDate').value = o.date;
+  $('fProgress').value = o.progress; $('fNotes').value = o.notes;
+}
+
+// Tombol Save di form
 function save() {
   if (READ_ONLY) return;
   const o = {
@@ -809,39 +857,68 @@ function save() {
     progress: $('fProgress').value, notes: $('fNotes').value
   };
   if (!o.company.trim() || !o.position.trim() || !o.date) { toast('Company, Position, and Date are required'); return; }
-  $('saveBtn').disabled = true;   // cegah tombol ditekan dua kali
+
+  // 1) Perbarui layar seketika
+  const prev = o.id ? APPS.find(x => x.id === o.id) : null;
+  const rec = Object.assign({}, prev, {
+    id: o.id || 'tmp' + Date.now(), company: o.company.trim(), position: o.position.trim(),
+    type: o.type, reff: o.reff, date: o.date, progress: o.progress, notes: o.notes || ''
+  });
+  rec.hist = nextHist(prev, rec);
+  if (prev) APPS[APPS.indexOf(prev)] = rec; else APPS.push(rec);
+  closeForm(); fillYears(); render(); startWork('Saving…');
+
+  // 2) Kirim ke server di belakang layar
   google.script.run
-    .withSuccessHandler(() => { $('saveBtn').disabled = false; closeForm(); toast('Application saved'); load(); })
-    .withFailureHandler(e => { $('saveBtn').disabled = false; toast(e.message); })
+    .withSuccessHandler(res => {
+      if (!prev) { rec.id = res.id; rec.hist = res.added; }   // lamaran baru: pakai id dan riwayat dari server
+      render();
+      endWork('Application saved');
+    })
+    .withFailureHandler(e => {                                 // gagal: batalkan perubahan di layar dan buka form lagi
+      if (prev) APPS[APPS.indexOf(rec)] = prev; else APPS.splice(APPS.indexOf(rec), 1);
+      fillYears(); render(); failWork(e); reopenWith(o);
+    })
     .saveApp(o);
 }
 
-// Mengganti status langsung dari dropdown di tabel. Layar diperbarui dulu (supaya terasa cepat),
-// lalu dikirim ke Code.gs yang juga mencatatnya di riwayat.
+// Mengganti status langsung dari dropdown di tabel (layar diperbarui dulu, server mencatatnya di riwayat)
 function quickStatus(id, status) {
   if (READ_ONLY) return;
   const a = APPS.find(x => x.id === id);
   if (!a) return;
-  const prev = a.progress;
+  if (isTmp(id)) { render(); stillSaving(); return; }
+  const prevProgress = a.progress, prevHist = a.hist;
   a.progress = status;
-  if (prev !== status) a.hist = (a.hist || []).concat([{s: status, d: today(), src: 'manual'}]);
-  render();
+  if (prevProgress !== status) a.hist = (a.hist || []).concat([{s: status, d: changeDate(a), src: 'manual'}]);
+  render(); startWork('Saving…');
   google.script.run
-    .withSuccessHandler(() => { toast('Progress changed to ' + status); load(); })
-    .withFailureHandler(e => { toast(e.message); load(); })
-    .saveApp(Object.assign({}, a, {progress: status}));
+    .withSuccessHandler(() => endWork('Progress changed to ' + status))
+    .withFailureHandler(e => { a.progress = prevProgress; a.hist = prevHist; render(); failWork(e); })   // gagal: kembalikan status lama
+    .saveApp(fields(a));
 }
 
-// Tombol tong sampah: hapus lamaran (setelah konfirmasi)
+// Tombol tong sampah: hapus lamaran (setelah konfirmasi). Baris langsung hilang, server menghapus di belakang layar.
 function remove(id) {
   if (READ_ONLY) return;
   const a = APPS.find(x => x.id === id);
   if (!a || !confirm('Delete application ' + a.company + ' - ' + a.position + '?')) return;
+  if (isTmp(id)) { stillSaving(); return; }
+  const idx = APPS.indexOf(a);
+  APPS.splice(idx, 1); OPEN.delete(id);
+  render(); startWork('Deleting…');
   google.script.run
-    .withSuccessHandler(() => { toast('Application deleted'); load(); })
-    .withFailureHandler(e => toast(e.message))
+    .withSuccessHandler(() => endWork('Application deleted'))
+    .withFailureHandler(e => { APPS.splice(idx, 0, a); render(); failWork(e); })   // gagal: kembalikan lamaran ke daftar
     .deleteApp(id);
 }
+
+// Menyegarkan data diam-diam saat kamu kembali ke halaman ini setelah lebih dari 2 menit
+// (menggantikan pemuatan ulang otomatis yang dulu terjadi setelah menyimpan). Dilewati bila ada penyimpanan
+// yang sedang berjalan atau form sedang terbuka.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && !PENDING && !$('ov').classList.contains('open') && Date.now() - LAST_LOAD > 120000) load();
+});
 
 
 /* === 5. TABEL UTAMA  (filter, urutan, halaman) ============================== */
@@ -1085,6 +1162,7 @@ function ensureOpt(id, v) {
 // Membuka form. Tanpa id = tambah lamaran baru; dengan id = edit lamaran itu.
 function openForm(id) {
   if (READ_ONLY) return;
+  if (id && isTmp(id)) { stillSaving(); return; }   // lamaran yang belum dijawab server belum bisa diedit
   const a = id ? APPS.find(x => x.id === id) : null;
   fillFormSelects();
   if (a) { ensureOpt('fTypeSel', a.type); ensureOpt('fReff', a.reff); ensureOpt('fProgress', a.progress); }
@@ -1103,13 +1181,14 @@ function openForm(id) {
 function closeForm() { $('ov').classList.remove('open'); }
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeForm(); });   // tombol Esc menutup form
 
-// Pesan singkat di atas layar, hilang sendiri setelah 2,6 detik (ubah angka 2600 untuk durasi lain)
-function toast(msg) {
+// Pesan singkat di atas layar, hilang sendiri setelah 2,6 detik (ubah angka 2600 untuk durasi lain).
+// toast('teks', 0) = tampil terus sampai diganti pesan lain (dipakai untuk "Saving...").
+function toast(msg, ms) {
   const t = $('toast');
   t.textContent = msg;
   t.style.display = 'block';
   clearTimeout(t._t);
-  t._t = setTimeout(() => t.style.display = 'none', 2600);
+  if (ms !== 0) t._t = setTimeout(() => t.style.display = 'none', ms || 2600);
 }
 
 
