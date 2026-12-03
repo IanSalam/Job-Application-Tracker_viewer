@@ -87,12 +87,12 @@ ISTILAH:
 
   /* warna status lamaran: "-bg" = warna latar, tanpa "-bg" = warna tulisan/garis */
   --wait-bg: #e8eefc;  --wait: #2b4ea2;    /* Submitted (menunggu)        - biru   */
-  --proc-bg: #fff1d6;  --proc: #fac002;    /* Assessment s/d Presentation - kuning */
+  --proc-bg: #fff1d6;  --proc: #8a5300;    /* Assessment s/d Presentation - kuning */
   --offer-bg: #d9f5e3; --offer: #14683a;   /* Offering                    - hijau  */
   --decl-bg: #fde4e1;  --decl: #9f2a1d;    /* Rejected / Not Proceed      - merah  */
 
   /* warna GARIS di bawah angka (lebih terang daripada warna tulisan di atas). Ubah di sini untuk menyesuaikan. */
-  --wait-bar: #355fc6; --proc-bar: #b86f00; --offer-bar: #1b8e4f; --decl-bar: #c63424;
+  --wait-bar: #355fc6; --proc-bar: #e6b402; --offer-bar: #1b8e4f; --decl-bar: #c63424;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -1267,7 +1267,7 @@ function collectProcessRows() {
 // Lima kartu ringkasan di atas halaman On Process Tracker
 //   rows = semua lamaran di halaman ini     act = hanya yang statusnya masih on process (dipakai untuk "Closest to Not Proceed" dan "Total on process")
 function renderOpSummary(rows, act) {
-  $('opSub').textContent = 'Daftar lamaran yang pernah masuk tahap Assessment sampai Presentation, termasuk yang sudah selesai. Tanpa perubahan status selama ' + STALL + ' hari, lamaran otomatis menjadi Not Proceed.';
+  $('opSub').textContent = 'Daftar lamaran yang pernah masuk tahap Assessment sampai Presentation. Lamaran tanpa perubahan status selama ' + STALL + ' hari, lamaran otomatis menjadi Not Proceed.';
 
   // Proses terlama dari SEMUA lamaran yang pernah masuk on process (yang sudah selesai dihitung sampai status akhirnya)
   const L = rows.slice().sort((x, y) => (y.days - x.days) || x.date.localeCompare(y.date))[0];
