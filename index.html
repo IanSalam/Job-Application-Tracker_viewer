@@ -90,6 +90,9 @@ ISTILAH:
   --proc-bg: #fff1d6;  --proc: #8a5300;    /* Assessment s/d Presentation - kuning */
   --offer-bg: #d9f5e3; --offer: #14683a;   /* Offering                    - hijau  */
   --decl-bg: #fde4e1;  --decl: #9f2a1d;    /* Rejected / Not Proceed      - merah  */
+
+  /* warna GARIS di bawah angka (lebih terang daripada warna tulisan di atas). Ubah di sini untuk menyesuaikan. */
+  --wait-bar: #355fc6; --proc-bar: #b86f00; --offer-bar: #1b8e4f; --decl-bar: #c63424;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -108,6 +111,7 @@ ISTILAH:
     --proc-bg: #4a3510;  --proc: #ffd37a;
     --offer-bg: #12392a; --offer: #7be3a6;
     --decl-bg: #4a1f1a;  --decl: #ffaba1;
+    --wait-bar: #a8c0ff; --proc-bar: #ffd37a; --offer-bar: #7be3a6; --decl-bar: #ffaba1;   /* mode gelap: sama seperti sebelumnya */
   }
 }
 
@@ -236,10 +240,10 @@ select.badge:hover:not(:disabled) { filter: brightness(.96); }   /* lebar dropdo
 .stage:not(.zero) span { font-weight: 700; }     /* tulisan menebal bila angkanya 1 atau lebih */
 .stage.zero b { color: var(--line); }            /* angka 0 dibuat pudar */
 .stage .bar { height: 4px; border-radius: 2px; margin-top: 8px; background: var(--line); }   /* garis warna di bawah angka */
-.stage.wait .bar.on  { background: var(--wait); }
-.stage.proc .bar.on  { background: var(--proc); }
-.stage.offer .bar.on { background: var(--offer); }
-.stage.decl .bar.on  { background: var(--decl); }
+.stage.wait .bar.on  { background: var(--wait-bar); }
+.stage.proc .bar.on  { background: var(--proc-bar); }
+.stage.offer .bar.on { background: var(--offer-bar); }
+.stage.decl .bar.on  { background: var(--decl-bar); }
 .stage.tot .bar.on   { background: var(--brand); }
 
 /* kotak kecil yang bisa diklik (Waiting / On process / Declined / Offering) */
@@ -536,8 +540,8 @@ td.nt  { color: var(--muted); max-width: 200px; }    /* kolom Notes berwarna abu
 
   <!-- Pie chart dan grafik batang berdasarkan riwayat -->
   <section class="grid2">
-    <div class="panel"><h2>Stage distribution</h2><p class="cap">Share of all stage entries, based on history</p><div class="op-pie" id="opPie"></div></div>
-    <div class="panel"><h2>Count per stage</h2><p class="cap">Applications that have reached each stage, including those that moved on</p><div id="opBars"></div></div>
+    <div class="panel"><h2>Stage distribution</h2><p class="cap">Porsi tiap tahap berdasarkan riwayat lamaran.</p><div class="op-pie" id="opPie"></div></div>
+    <div class="panel"><h2>Count per stage</h2><p class="cap">Jumlah lamaran yang pernah sampai di tiap tahap, termasuk yang sudah berpindah.</p><div id="opBars"></div></div>
   </section>
 
   <!-- Tabel On Process. Baris riwayat (panah di samping nama perusahaan) dibuat oleh renderOpTable() -->
@@ -1224,7 +1228,7 @@ function journeyHTML(a) {
     note = 'Finished as ' + a.progress + ' on ' + fmtDate(a.endD) + ', ' + dayTxt(a.days) + ' after applying.';
   } else if (OPS.includes(a.progress)) {
     const due = toD(h[h.length - 1].d); due.setDate(due.getDate() + STALL);   // tanggal batas otomatis Not Proceed
-    note = 'Moves to Not Proceed automatically on ' + fmtDate(ymd(due)) + ' (' + dayTxt(Math.max(0, a.left)) + ' left) if the status does not change.';
+    note = 'Otomatis menjadi Not Proceed pada ' + fmtDate(ymd(due)) + ' (sisa ' + Math.max(0, a.left) + ' hari) jika status tidak berubah.';
   }
   return '<div class="jwrap"><div class="jrow">' + steps + '</div>' + (note ? '<p class="jnote">' + note + '</p>' : '') + '</div>';
 }
@@ -1261,11 +1265,12 @@ function collectProcessRows() {
 }
 
 // Lima kartu ringkasan di atas halaman On Process Tracker
-//   rows = semua lamaran di halaman ini     act = hanya yang statusnya masih on process
+//   rows = semua lamaran di halaman ini     act = hanya yang statusnya masih on process (dipakai untuk "Closest to Not Proceed" dan "Total on process")
 function renderOpSummary(rows, act) {
-  $('opSub').textContent = 'Every application that reached Assessment through Presentation stays here with its final status. With no status change for ' + STALL + ' days, an active one moves to Not Proceed automatically.';
+  $('opSub').textContent = 'Daftar lamaran yang pernah masuk tahap Assessment sampai Presentation, termasuk yang sudah selesai. Tanpa perubahan status selama ' + STALL + ' hari, lamaran otomatis menjadi Not Proceed.';
 
-  const L = act[0];                                                          // proses terlama (yang masih berjalan)
+  // Proses terlama dari SEMUA lamaran yang pernah masuk on process (yang sudah selesai dihitung sampai status akhirnya)
+  const L = rows.slice().sort((x, y) => (y.days - x.days) || x.date.localeCompare(y.date))[0];
   const C = act.slice().sort((x, y) => x.left - y.left)[0];                  // paling dekat dengan batas otomatis Not Proceed
   const M = rows.slice().sort((x, y) => (y.steps - x.steps) || (y.days - x.days))[0];   // langkah proses terbanyak (seri -> terlama)
 
