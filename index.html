@@ -138,7 +138,8 @@ header {
 h1 { font-size: clamp(28px, 5vw, 36px); font-weight: 800; letter-spacing: -.02em; margin: 0; }
 .sub { color: var(--muted); margin: 2px 0 0; }
 #year { font-size: 17px; font-weight: 700; }     /* tulisan "Year 2026 · 11 applications recorded" */
-#opSub { font-size: 15px; font-weight: 500; }    /* kalimat dibawah On process tracker */
+#opSub, #opNote { font-size: 16px; font-weight: 600; }
+#opNote { margin: 0 0 14px; }
   
 .hdr-actions { display: flex; gap: 10px; align-items: center; }   /* pilihan tahun + tombol Add */
 
@@ -541,9 +542,11 @@ td.nt  { color: var(--muted); max-width: 200px; }    /* kolom Notes berwarna abu
 
   <!-- Pie chart dan grafik batang berdasarkan riwayat -->
   <section class="grid2">
-    <div class="panel"><h2>Stage distribution</h2><p class="cap">Persentase tiap tahapan berdasarkan riwayat lamaran.</p><div class="op-pie" id="opPie"></div></div>
-    <div class="panel"><h2>Count per stage</h2><p class="cap">Jumlah tahapan yang pernah dilewati.</p><div id="opBars"></div></div>
+    <div class="panel"><h2>Stage distribution</h2><div class="op-pie" id="opPie"></div></div>
+    <div class="panel"><h2>Count per stage</h2><div id="opBars"></div></div>
   </section>
+
+  <p class="sub" id="opNote"></p>
 
   <!-- Tabel On Process. Baris riwayat (panah di samping nama perusahaan) dibuat oleh renderOpTable() -->
   <div class="tablebox">
@@ -1268,7 +1271,7 @@ function collectProcessRows() {
 // Lima kartu ringkasan di atas halaman On Process Tracker
 //   rows = semua lamaran di halaman ini     act = hanya yang statusnya masih on process (dipakai untuk "Closest to Not Proceed" dan "Total on process")
 function renderOpSummary(rows, act) {
-  $('opSub').textContent = 'Daftar lamaran yang pernah masuk tahap Assessment sampai Presentation dan lamaran tanpa perubahan status proses selama ' + STALL + ' hari, otomatis menjadi Not Proceed.';
+  $('opNote').textContent = 'Applications with no change in process status for ' + STALL + ' days will automatically be set to "Not Proceed".';
 
   // Proses terlama dari SEMUA lamaran yang pernah masuk on process (yang sudah selesai dihitung sampai status akhirnya)
   const L = rows.slice().sort((x, y) => (y.days - x.days) || x.date.localeCompare(y.date))[0];
