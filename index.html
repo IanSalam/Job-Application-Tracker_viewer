@@ -1271,6 +1271,7 @@ function collectProcessRows() {
 // Lima kartu ringkasan di atas halaman On Process Tracker
 //   rows = semua lamaran di halaman ini     act = hanya yang statusnya masih on process (dipakai untuk "Closest to Not Proceed" dan "Total on process")
 function renderOpSummary(rows, act) {
+  $('opSub').textContent = 'List of job applications that reached the Assessment until Presentation stages.';
   $('opNote').textContent = 'Applications with no change in process status for ' + STALL + ' days will automatically be set to "Not Proceed".';
 
   // Proses terlama dari SEMUA lamaran yang pernah masuk on process (yang sudah selesai dihitung sampai status akhirnya)
