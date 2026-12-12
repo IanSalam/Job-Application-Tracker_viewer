@@ -302,7 +302,7 @@ button.stage.mini[aria-pressed="true"] span { color: var(--ink); }
 .cv-viewport { flex: 1 1 auto; min-width: 0; overflow: hidden; display: flex; }
 .cv-track { flex: 0 0 100%; min-width: 0; display: flex; will-change: transform; }
 .cv-slide { flex: 0 0 100%; min-width: 0; padding: 18px 0; overflow-y: auto; }
-.cv-arrow { flex: 0 0 44px; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; background: none; color: var(--ink); cursor: pointer; opacity: .25; transition: opacity .15s; }   /* 44px = lebar area panah; opacity .25 = transparan 25% */
+.cv-arrow { flex: 0 0 44px; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; background: none; color: var(--ink); cursor: pointer; opacity: .15; transition: opacity .15s; }   /* 44px = lebar area panah; opacity .25 = transparan 25% */
 .cv-arrow:hover, .cv-arrow:focus-visible { opacity: 1; }
 .cv-arrow svg { width: 24px; height: 24px; }
 
@@ -675,9 +675,9 @@ td.nt  { color: var(--muted); max-width: 200px; }    /* kolom Notes berwarna abu
 /* === 1. PENGATURAN  (aman diubah) ============================================ */
 
 const PER = 6;                 // jumlah baris tabel per halaman (tabel utama & On Process)
-const CAROUSEL_AUTO_MS = 15000;    // gulir otomatis kotak grafik / kartu KPI tiap 15 detik (satuan milidetik)
-const CAROUSEL_PAUSE_MS = 30000;   // setelah gulir manual, tunggu 30 detik sebelum gulir otomatis lagi
-const CAROUSEL_MOVE_MS = 600;      // lama animasi satu kali gulir
+const CAROUSEL_AUTO_MS = 7500;    // gulir otomatis kotak grafik / kartu KPI tiap 15 detik (satuan milidetik)
+const CAROUSEL_PAUSE_MS = 15000;   // setelah gulir manual, tunggu 30 detik sebelum gulir otomatis lagi
+const CAROUSEL_MOVE_MS = 500;      // lama animasi satu kali gulir
 const CHART_MAX_MONTHS = 12;   // batas bulan yang digambar di grafik "Applications per month" saat "All years"
 
 // Tahap yang dianggap "on process" (urutannya = urutan di pie chart & grafik)
